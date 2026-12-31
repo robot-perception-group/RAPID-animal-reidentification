@@ -4,21 +4,35 @@
 #           PATH TO IMAGES
 # =======================================
 
-db_imgs: .../Real-time_Animal_reID/data/demo/example_database # path to database images with ground-truth labels
+db_imgs: .../data/demo/falsetagfinder_demo/database # path to database images with ground-truth labels
 
 
 # =======================================
 #         optional configs below
 # =======================================
 
-# by providing these paths, you can skip calculations again
-db_annoy_index_path:            # path to ANN index (optional)
-idx_map_path:                   # path to index map (optional)
-closed_correct_ratios_path:     # path to closed correct ratios (optional)
-closed_false_ratios_path:       # path to closed false ratios (optional)
-open_ratios_path:               # path to open ratios (optional)
+# label table (CSV with image_id, identity, path columns);
+# empty: the IDs are read from <id>_<viewpoint>_<rest> filenames
+# for the demo: .../data/demo/falsetagfinder_demo/database_labels_with_errors.csv
+db_labels:                      # path to the database label table (optional; ignored with db_bundle)
+
+# saved database (folder saved_RAPID/database or saved_FalseTagFinder/database
+# of an earlier run); empty: the database is built, analysed and saved there
+db_bundle:                      # path to a database bundle folder (optional)
 
 # fine-tuning parameters
-nr_kps: 150                       # number of keypoints to extract
-topN_ids_match: 10                # top-N retrieved IDs to consider
-conf_score_limit: 500             # number of matches used for confidence score calculation
+nr_kps: 150                       # maximum number of keypoints to extract per image
+min_kps_ratio: 0.5                # share of nr_kps an image needs, 0-1; images with fewer keypoints are skipped (0.5: at least 75 of 150)
+topN_ids_match: 10                # top-N retrieved IDs to consider (2 to 15)
+conf_score_limit: 500             # number of labelled database images sampled for the confidence analysis
+min_ratios_for_conf: 30           # fewest analysis ratios a confidence curve is fitted on; fewer: confidence NaN
+search: auto                      # auto: annoy, or the slower exact search (with a warning) if annoy cannot be loaded; annoy: only annoy; exact: only the exact search
+
+# outputs
+save_matches: true                # write matches.npz (every keypoint match, for the review screen) into the run folder
+
+# reproducibility
+seed: 42                      # random seed: the same seed and inputs give the same results
+
+# logging
+log_level: INFO                   # terminal detail: DEBUG, INFO, WARNING or ERROR (the log file in saved_FalseTagFinder/runs/<time>/logs/ always gets everything)

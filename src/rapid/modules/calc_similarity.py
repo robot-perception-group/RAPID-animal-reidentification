@@ -2,184 +2,128 @@
 calc_similarity.py
 
 This module contains functions for similarity calculations using
-k-nearest neighbors (k-NN). The functions leverage the Annoy library
- to efficiently find the nearest neighbors for descriptor vectors.
+k-nearest neighbors (k-NN). The functions search the database index, an Annoy
+index or an ExactIndex (search_index.py), for the nearest descriptor vectors.
 
 Functions:
-- annoy_knn(database_index: AnnoyIndex, nr_knn: int, q_vec: np.ndarray)
- -> int, float: Finds the nearest neighbor(s) in the database for a given
-  query vector using Annoy k-NN search and corresponding distance(s).
-- similarity(query_animal: str, query_img_id: str, query_vecs: np.ndarray, map_dict:
-dict, db_index: AnnoyIndex,
-  nr_knn: int) -> pd.DataFrame: Computes the similarity of query vectors to the
-  database and returns the results
-  as a DataFrame with detailed match information.
+- find_database_copy(similarity_df: pd.DataFrame) -> list: Database images the
+  query is an exact copy of (every match at distance 0).
+- check_database_copy(...) -> str | None: find_database_copy plus the warning and
+  summary entry shared by RAPID, FalseTagFinder and the database analysis.
 
 Notes:
 - The functions are optimized for speed using efficient k-NN search methods and
 vectorized operations.
-- The module assumes the use of an Annoy index and that descriptor vectors are in a
-suitable format.
+- The module assumes that descriptor vectors are in a suitable format.
 """
 
-import pandas as pd
-from annoy import AnnoyIndex
+import logging
+
 import numpy as np
+import pandas as pd
+
+from rapid.modules.labels import is_labelled
+from rapid.modules.search_index import ExactIndex
+
+logger = logging.getLogger(__name__)
 
 
-def annoy_knn(database_index: AnnoyIndex, nr_knn: int, q_vec: np.ndarray) -> tuple:
+def find_database_copy(similarity_df: pd.DataFrame) -> list:
     """
-    Finds the k-nearest neighbors for a query vector using an Annoy index.
+    Database images the query is an exact copy of, found from the match distances.
+
+    A query is a copy if the nearest neighbour of EVERY query vector is at distance
+    0. This separates copies cleanly from other images:
+    - SIFT descriptors are whole numbers, so two different descriptors are at
+      least 1 apart; only an identical descriptor gives 0.
+    - SIFT is deterministic, so identical pixels give identical descriptors, and
+      an identical vector follows the same path through every Annoy tree as its
+      copy: the search always finds it (the exact search does so anyway).
+    A different image of the same scene may share a few identical descriptors
+    (some zeros, not all) and is not a copy. Re-encoded or resized copies have no
+    zero distances and are not detected.
+
+    The check uses distances the similarity search has already computed, so it
+    costs one comparison per query vector.
 
     Args:
-    - database_index (AnnoyIndex): The Annoy index for the database of vectors.
-    - nr_knn (int): The number of nearest neighbors to retrieve.
-    - q_vec (np.ndarray): The query vector to compare against the database.
+    - similarity_df: result of ``similarity`` or ``similarity_w_idx_filtering``
+      (needs 'n1_distance', 'n1_img_id' and 'n1_animal_id').
 
     Returns:
-    - match_idx (int): Index/position of the nearest neighbor in the database.
-    - match_distance (float): The distance between the query vector and the nearest
-    neighbor.
-
-    Raises:
-    - ValueError: If the database index is invalid or None.
-    - TypeError: If the query vector is not a numpy array.
+    - list of (img_id, animal_id) of the copied database image(s), the one with
+      the most matches first. Several images appear only if the database itself
+      holds identical images. Empty if the query is not a copy (or has no matches).
     """
+    if similarity_df.empty:
+        return []
+    if not (similarity_df["n1_distance"].to_numpy() == 0).all():
+        return []
 
-    if not isinstance(database_index, AnnoyIndex):
-        raise ValueError("Database index must be a valid AnnoyIndex.")
-
-    if not isinstance(q_vec, np.ndarray):
-        raise TypeError("Query vector must be a numpy array.")
-
-    if database_index is None:
-        raise ValueError("Database index is invalid or None.")
-
-    knn = database_index.get_nns_by_vector(q_vec, n=nr_knn, include_distances=True)
-    match_idx = knn[0][0]
-    match_distance = knn[1][0]
-
-    return match_idx, match_distance
+    counts = similarity_df.groupby(["n1_img_id", "n1_animal_id"]).size()
+    # Most matches first; ties in name order, so the result is deterministic
+    counts = counts.reset_index(name="n").sort_values(
+        ["n", "n1_img_id"], ascending=[False, True]
+    )
+    return [
+        (str(img_id), str(animal_id))
+        for img_id, animal_id in zip(
+            counts["n1_img_id"], counts["n1_animal_id"], strict=True
+        )
+    ]
 
 
-def similarity(
-    query_img_id: str,
-    query_vecs: list,
-    map_dict: dict,
-    db_index: AnnoyIndex,
-    nr_knn: int,
-    query_animal: str = "unknown",
-) -> pd.DataFrame:
+def format_database_copies(copies: list) -> str:
+    """'a.jpg (ID z1); b.jpg (ID z2)' for the log and the results CSV."""
+    return "; ".join(f"{img_id} (ID {animal_id})" for img_id, animal_id in copies)
+
+
+def check_database_copy(
+    similarity_df: pd.DataFrame,
+    img_id: str,
+    animal_id: str,
+    copied_imgs: list,
+    stage: str,
+):
     """
-    Computes similarity for a set of query vectors to the database and returns the
-    results as a DataFrame.
-    This can be used for FalseTagFinding if the query animal ID is known, or if the
-    animal ID is unknown and
-    needs to be predicted, using "unknown" as the default for query_animal.
+    Check whether an image is an exact copy of a database image, and if so,
+    warn and remember it for the end-of-run summary. Used by RAPID, FalseTagFinder
+    and the database analysis, which then skip the image: a copy only finds itself
+    (ratio 0, confidence 1) and would bias the results.
 
     Args:
-    - query_animal (str): The animal ID for the query image, default is "unknown" if
-    the ID is not provided.
-    - query_img_id (str): The image ID for the query image.
-    - query_vecs (np.ndarray): Query descriptor vectors.
-    - map_dict (dict): A dictionary mapping indexes to animal and image IDs. It must
-    contain 'animal_ids' and 'img_ids'.
-    - db_index (AnnoyIndex): The Annoy index for the database of descriptor vectors.
-    - nr_knn (int): The number of nearest neighbors to retrieve.
+    - similarity_df: matches of the image (for a database image, its own rows
+      already excluded, so only ANOTHER file with the same image is found)
+    - img_id, animal_id: the checked image and its label
+    - copied_imgs: summary list; one "<img> (ID <id>) = <copies>" entry is added
+    - stage: names the step in the warning, e.g. "Query" or "Database analysis"
 
     Returns:
-    - pd.DataFrame: A DataFrame with match details for each query vector.
-
-    Raises:
-    - ValueError: If the query vectors or mapping dictionary are not in the expected
-    format.
-    - TypeError: If any argument is not of the expected type.
+    - the copied database image(s) as text (see format_database_copies), or None
+      if the image is not a copy
     """
+    copies = find_database_copy(similarity_df)
+    if not copies:
+        return None
 
-    # Validate input
-    if not isinstance(query_vecs, np.ndarray) or len(query_vecs) == 0:
-        raise ValueError("Query vectors should be a non-empty list.")
-
-    if (
-        not isinstance(map_dict, dict)
-        or "animal_ids" not in map_dict
-        or "img_ids" not in map_dict
-    ):
-        raise ValueError(
-            "Invalid map dictionary format. Must contain 'animal_ids' and 'img_ids'."
-        )
-
-    if not isinstance(db_index, AnnoyIndex):
-        raise ValueError("Database index must be a valid AnnoyIndex.")
-
-    if not isinstance(nr_knn, int) or nr_knn <= 0:
-        raise ValueError(
-            "The number of nearest neighbors (nr_knn) must be a positive integer."
-        )
-
-    similarity_data = []
-
-    # Iterate through query descriptor vectors
-    for q_vec_idx, q_vec in enumerate(query_vecs):
-        match_idx, match_distance = annoy_knn(db_index, nr_knn, q_vec)
-
-        row = {
-            "q_vec_idx": q_vec_idx,
-            "q_animal_id": query_animal,
-            "q_img_id": query_img_id,
-            "n1_idx": match_idx,
-            "n1_animal_id": map_dict["animal_ids"][match_idx],
-            "n1_img_id": map_dict["img_ids"][match_idx],
-            "n1_distance": match_distance,
-            "n1_is_correct": (map_dict["animal_ids"][match_idx] == query_animal),
-        }
-
-        similarity_data.append(row)
-
-    # Convert list of rows to a DataFrame
-    similarity_df = pd.DataFrame(similarity_data)
-
-    return similarity_df
-
-
-# def get_sim_df(closed_similarity_data, glob_db_annoy_index, glob_idx_map,
-# open_similarity_data, q_animal_id,
-#                q_desc_vecs, q_img_id, same_animal_idx, same_img_idx):
-#     for q_vec_idx, q_vec in enumerate(q_desc_vecs):
-#         # TRUE MATCH: remove only same image indexes
-#         closed_match_idx, closed_match_distance = find_valid_knn(
-#         glob_db_annoy_index, q_vec, same_img_idx)
-#         closed_row = {
-#             "q_vec_idx": q_vec_idx,
-#             "q_animal_id": q_animal_id,
-#             "q_img_id": q_img_id,
-#             "n1_idx": closed_match_idx,
-#             "n1_animal_id": glob_idx_map['animal_ids'][closed_match_idx],
-#             "n1_img_id": glob_idx_map['img_ids'][closed_match_idx],
-#             "n1_distance": closed_match_distance,
-#             "n1_is_correct": (glob_idx_map['animal_ids'][closed_match_idx] ==
-#             q_animal_id),
-#         }
-#         closed_similarity_data.append(closed_row)
-#
-#         # FALSE MATCH: remove all same animal indexes
-#         open_match_idx, open_match_distance = find_valid_knn(glob_db_annoy_index,
-#         q_vec, same_animal_idx)
-#         open_row = {
-#             "q_vec_idx": q_vec_idx,
-#             "q_animal_id": q_animal_id,
-#             "q_img_id": q_img_id,
-#             "n1_idx": open_match_idx,
-#             "n1_animal_id": glob_idx_map['animal_ids'][open_match_idx],
-#             "n1_img_id": glob_idx_map['img_ids'][open_match_idx],
-#             "n1_distance": open_match_distance,
-#             "n1_is_correct": (glob_idx_map['animal_ids'][open_match_idx] ==
-#             q_animal_id),
-#         }
-#         open_similarity_data.append(open_row)
-#     closest_similarity_df = pd.DataFrame(closed_similarity_data)
-#     open_similarity_df = pd.DataFrame(open_similarity_data)
-#     return closest_similarity_df, open_similarity_df
+    copies_text = format_database_copies(copies)
+    # The same image with another label: one of the two labels is wrong
+    # (an unlabelled image has no label to compare)
+    conflict = is_labelled(animal_id) and any(
+        copy_animal != animal_id for _, copy_animal in copies
+    )
+    logger.warning(
+        "%s: skipping %s (ID %s): identical to database image %s%s",
+        stage,
+        img_id,
+        animal_id,
+        copies_text,
+        ", which is labelled differently: one of the labels is wrong"
+        if conflict
+        else "",
+    )
+    copied_imgs.append(f"{img_id} (ID {animal_id}) = {copies_text}")
+    return copies_text
 
 
 def similarity_w_idx_filtering(
@@ -192,60 +136,129 @@ def similarity_w_idx_filtering(
     k_for_knn,
     scenario,
 ):
-    similarity_data = []
+    """
+    Nearest database neighbour of every query vector, ignoring the database rows
+    in ``idx_to_filter``. Used by the database analysis and FalseTagFinder, where
+    the query is itself a database image.
 
-    for q_vec_idx, q_vec in enumerate(q_desc_vecs):
-        if scenario == "closed":
-            match_idx, match_distance = find_valid_knn_closed(
-                db_annoy_index, q_vec, idx_to_filter, k_for_knn
-            )
-            if match_idx is None:
-                continue
-        elif scenario == "open":
-            match_idx, match_distance = find_valid_knn_open(
-                db_annoy_index, q_vec, idx_to_filter, k_for_knn
-            )
+    Annoy cannot remove items from a built index, so the search asks for
+    ``k_for_knn`` neighbours and takes the first one that is not excluded; if all
+    of them are excluded, it asks again for more (see find_valid_knn). The exact
+    search leaves the excluded rows out itself and does not need ``k_for_knn``.
 
-        closed_row = {
-            "q_vec_idx": q_vec_idx,
+    Args:
+    - scenario: "closed" (``idx_to_filter`` = rows of the query image, so the
+      animal stays in the database) or "open" (rows of the whole animal, so it is
+      "new"). Both search the same way; the scenario only labels the log lines.
+
+    Returns:
+    - DataFrame with one row per query vector that has a valid neighbour. A vector
+      has none only if every database row is excluded.
+    """
+    if scenario not in ("closed", "open"):
+        raise ValueError(f"scenario must be 'closed' or 'open', got {scenario!r}")
+
+    # A set, so every "is this row excluded" check is O(1)
+    exclude = set(idx_to_filter)
+    # Per query vector with a valid neighbour: the vector, its database row
+    # and the distance; the table is made at the end (one dict per row cost
+    # ~1.5 ms per query)
+    q_vec_idxs, match_idxs, match_distances = [], [], []
+    n_widened = 0
+    n_no_match = 0
+
+    one_by_one = q_desc_vecs
+    if isinstance(db_annoy_index, ExactIndex):
+        # All query vectors at once
+        nearest, distances = db_annoy_index.nearest(q_desc_vecs, exclude)
+        q_vec_idxs = np.flatnonzero(np.isfinite(distances))
+        match_idxs, match_distances = nearest[q_vec_idxs], distances[q_vec_idxs]
+        n_no_match = len(q_desc_vecs) - len(q_vec_idxs)
+        one_by_one = ()
+
+    for q_vec_idx, q_vec in enumerate(one_by_one):
+        match_idx, match_distance, k_used = find_valid_knn(
+            db_annoy_index, q_vec, exclude, k_for_knn
+        )
+        if k_used > k_for_knn:
+            n_widened += 1
+        if match_idx is None:
+            n_no_match += 1
+            continue
+
+        q_vec_idxs.append(q_vec_idx)
+        match_idxs.append(match_idx)
+        match_distances.append(match_distance)
+
+    if n_widened:
+        logger.debug(
+            "%s %s set: %d of %d vectors had only excluded rows among the first "
+            "%d neighbours, searched further",
+            q_img_id,
+            scenario,
+            n_widened,
+            len(q_desc_vecs),
+            k_for_knn,
+        )
+    if n_no_match:
+        logger.debug(
+            "%s %s set: %d of %d vectors have no neighbour outside the %d "
+            "excluded rows",
+            q_img_id,
+            scenario,
+            n_no_match,
+            len(q_desc_vecs),
+            len(exclude),
+        )
+
+    if len(match_idxs) == 0:
+        return pd.DataFrame()
+    rows = np.array(match_idxs, dtype=np.int64)
+    animal_ids = idx_map.identities_of(rows)
+    return pd.DataFrame(
+        {
+            "q_vec_idx": np.array(q_vec_idxs, dtype=np.int64),
             "q_animal_id": q_animal_id,
             "q_img_id": q_img_id,
-            "n1_idx": match_idx,
-            "n1_animal_id": idx_map["animal_ids"][match_idx],
-            "n1_img_id": idx_map["img_ids"][match_idx],
-            "n1_distance": match_distance,
-            "n1_is_correct": (idx_map["animal_ids"][match_idx] == q_animal_id),
+            "n1_idx": rows,
+            "n1_animal_id": animal_ids.astype(object),
+            "n1_img_id": idx_map.image_ids_of(rows).astype(object),
+            "n1_distance": np.array(match_distances, dtype=np.float64),
+            "n1_is_correct": animal_ids == q_animal_id,
         }
-        similarity_data.append(closed_row)
-
-    similarity_df = pd.DataFrame(similarity_data)
-
-    return similarity_df
-
-
-def find_valid_knn_closed(annoy_index, query_vector, exclude_set, k_for_knn):
-    neighbors = annoy_index.get_nns_by_vector(
-        query_vector, k_for_knn, include_distances=True
     )
-    for idx in range(0, len(neighbors[0])):
-        if neighbors[0][idx] not in exclude_set:
-            return neighbors[0][idx], neighbors[1][
-                idx
-            ]  # Return the first valid neighbor
-    # print(f"q vec was {k_for_knn} times matched to the same img... No valid match
-    # found.")
-    return None, None
 
 
-def find_valid_knn_open(annoy_index, query_vector, exclude_set, k_for_knn):
-    neighbors = annoy_index.get_nns_by_vector(
-        query_vector, k_for_knn, include_distances=True
-    )
-    for idx in range(0, len(neighbors[0])):
-        if neighbors[0][idx] not in exclude_set:
-            return neighbors[0][idx], neighbors[1][
-                idx
-            ]  # Return the first valid neighbor
-    # print(f"Using last retrieved vec's ID (max img_nr+1)")
-    # return None, None
-    return neighbors[0][-1], neighbors[1][-1]
+def find_valid_knn(annoy_index, query_vector, exclude_set, k_for_knn):
+    """
+    Nearest neighbour of ``query_vector`` that is not in ``exclude_set``.
+
+    Asks Annoy for ``k_for_knn`` neighbours. If all of them are excluded, the
+    search is repeated with twice as many, until a valid neighbour is found or
+    the whole index has been returned. The first search is the only one in most
+    cases, so a larger ``k_for_knn`` is not needed for correctness.
+
+    Args:
+    - exclude_set: database rows to ignore (a set, for fast lookups)
+    - k_for_knn: number of neighbours to ask for in the first search (>= 1)
+
+    Returns:
+    - (index, distance, k_used) of the nearest valid neighbour, where k_used is
+      the number of neighbours asked for in the last search; (None, None, k_used)
+      if every row of the index is excluded.
+    """
+    if not isinstance(k_for_knn, int) or k_for_knn < 1:
+        raise ValueError(f"k_for_knn must be a positive integer, got {k_for_knn!r}")
+
+    n_items = annoy_index.get_n_items()
+    k = min(k_for_knn, n_items)
+    while True:
+        neighbours, distances = annoy_index.get_nns_by_vector(
+            query_vector, k, include_distances=True
+        )
+        for idx, distance in zip(neighbours, distances, strict=True):
+            if idx not in exclude_set:
+                return idx, distance, k
+        if k >= n_items:
+            return None, None, k
+        k = min(2 * k, n_items)

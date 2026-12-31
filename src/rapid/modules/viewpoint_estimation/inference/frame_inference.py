@@ -14,4 +14,4 @@ def predict_single_image(cfg: dict) -> float | None:
 
 if __name__ == "__main__":
     config_path = Path(__file__).resolve().parent.parent / "viewpoint_config.yaml"
-    predict_single_image(load_config(config_path)) 
+    predict_single_image(load_config(config_path))

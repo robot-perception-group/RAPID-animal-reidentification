@@ -1,6 +1,9 @@
 import numpy as np
 
-def canonicalize_keypoints(kpts_xyc: np.ndarray, bbox_xyxy: np.ndarray | None = None) -> np.ndarray:
+
+def canonicalize_keypoints(
+    kpts_xyc: np.ndarray, bbox_xyxy: np.ndarray | None = None
+) -> np.ndarray:
     out = kpts_xyc.copy().astype(np.float32)
 
     if bbox_xyxy is not None and np.asarray(bbox_xyxy).size == 4:
@@ -62,16 +65,29 @@ def _build_features(kpts_xyc: np.ndarray, feature_type: str) -> np.ndarray:
     elif feature_type == "full":
         final_features = np.concatenate([x_raw, [aspect_ratio, bbox_area], spine_vec])
     elif feature_type == "foreshortening":
-        final_features = np.concatenate([x_raw, [aspect_ratio, bbox_area], spine_vec, [hip_dist, sho_dist]])
+        final_features = np.concatenate(
+            [x_raw, [aspect_ratio, bbox_area], spine_vec, [hip_dist, sho_dist]]
+        )
     elif feature_type == "stance":
-        final_features = np.concatenate([x_raw, [aspect_ratio, bbox_area], spine_vec, [stance_dist]])
+        final_features = np.concatenate(
+            [x_raw, [aspect_ratio, bbox_area], spine_vec, [stance_dist]]
+        )
     elif feature_type == "symmetry":
-        final_features = np.concatenate([x_raw, [aspect_ratio, bbox_area], spine_vec, [direction_sign]])
+        final_features = np.concatenate(
+            [x_raw, [aspect_ratio, bbox_area], spine_vec, [direction_sign]]
+        )
     elif feature_type == "torso":
-        final_features = np.concatenate([x_raw, [aspect_ratio, bbox_area], spine_vec, [torso_area]])
+        final_features = np.concatenate(
+            [x_raw, [aspect_ratio, bbox_area], spine_vec, [torso_area]]
+        )
     elif feature_type == "expert":
         final_features = np.concatenate(
-            [x_raw, [aspect_ratio, bbox_area], spine_vec, [hip_dist, sho_dist, stance_dist, direction_sign, torso_area]]
+            [
+                x_raw,
+                [aspect_ratio, bbox_area],
+                spine_vec,
+                [hip_dist, sho_dist, stance_dist, direction_sign, torso_area],
+            ]
         )
     else:
         raise ValueError(f"Unsupported feature_type: {feature_type}")

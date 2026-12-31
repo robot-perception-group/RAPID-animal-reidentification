@@ -1,0 +1,28 @@
+# Line endings: Git stores text files with LF and converts on checkout as needed.
+* text=auto
+
+# Windows batch files must have CRLF in the working tree, on every OS.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+# Shell scripts must keep LF, also when checked out on Windows.
+*.sh  text eol=lf
+
+# Binary files: never touch line endings, never show text diffs.
+*.jpg  binary
+*.jpeg binary
+*.png  binary
+*.tif  binary
+*.tiff binary
+*.bmp  binary
+*.xlsx binary
+*.pt   binary
+*.pth  binary
+*.ann  binary
+*.npy  binary
+*.npz  binary
+*.pkl  binary
+
+# Development files that are not part of a release: left out by `git archive`.
+/misc      export-ignore
+/AGENTS.md export-ignore
+/CLAUDE.md export-ignore

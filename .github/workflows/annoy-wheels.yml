@@ -1,0 +1,87 @@
+# Annoy wheels: builds annoy 1.17.3 wheels for Windows and Linux, Python
+# 3.10-3.13. PyPI has only the sdist of annoy 1.17.3 (and one macOS
+# wheel), so without these wheels an install compiles it, which needs a C++
+# compiler (Visual Studio Build Tools on Windows, build-essential on Linux).
+# The source is patched first (.github/annoy-wheels/patch_annoy.py): each x86_64
+# wheel holds an AVX2 (x86-64-v3) build and a portable one, and annoy imports
+# the one the processor can run. Version: 1.17.3+rapid1.
+#
+# Started by hand, or by a push that changes this file or its scripts (the
+# "Run workflow" button exists only once the file is on the default branch). The wheels are
+# an artifact of the run; they are published by hand as a release of the
+# public repo, and pyproject.toml points uv to them ([tool.uv.sources]).
+#
+# Actions are pinned to full commit hashes (tag in the comment), like in lint.yml.
+name: Annoy wheels
+
+on:
+  push:
+    paths:
+      - .github/workflows/annoy-wheels.yml
+      - .github/annoy-wheels/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ANNOY_VERSION: "1.17.3"
+  # The sdist of PyPI, with the hash uv.lock has for it.
+  ANNOY_SDIST_URL: https://files.pythonhosted.org/packages/07/38/e321b0e05d8cc068a594279fb7c097efb1df66231c295d482d7ad51b6473/annoy-1.17.3.tar.gz
+  ANNOY_SDIST_SHA256: 9cbfebefe0a5f843eba29c6be4c84d601f4f41ad4ded0486f1b88c3b07739c15
+
+jobs:
+  build:
+    name: annoy wheels (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Two builds of annoy in each wheel, AVX2 and portable, picked when it is
+      # imported (.github/annoy-wheels/patch_annoy.py).
+      - name: Download, check, unpack and patch the annoy sdist
+        shell: bash
+        run: |
+          curl --fail --location --silent --show-error --output "annoy-$ANNOY_VERSION.tar.gz" "$ANNOY_SDIST_URL"
+          echo "$ANNOY_SDIST_SHA256  annoy-$ANNOY_VERSION.tar.gz" | sha256sum --check
+          tar -xzf "annoy-$ANNOY_VERSION.tar.gz"
+          if [ "$RUNNER_OS" = Windows ]; then PY=python; else PY=python3; fi
+          "$PY" .github/annoy-wheels/patch_annoy.py "annoy-$ANNOY_VERSION"
+
+      # aarch64 (e.g. Raspberry Pi, Jetson) is built on the x86 runner under
+      # emulation; it gets only the portable build.
+      - name: Set up QEMU for the aarch64 wheels
+        if: runner.os == 'Linux'
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+
+      - name: Build the wheels
+        uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93 # v4.4.0
+        with:
+          package-dir: annoy-${{ env.ANNOY_VERSION }}
+          output-dir: wheelhouse
+        env:
+          CIBW_BUILD: "cp310-* cp311-* cp312-* cp313-*"
+          CIBW_SKIP: "*-musllinux_*"
+          CIBW_ARCHS_LINUX: "x86_64 aarch64"
+          CIBW_ARCHS_WINDOWS: "AMD64"
+          # Both builds (on x86_64) build, save, load and search an index with
+          # exact distances, and the AVX2 build is picked on the runner.
+          CIBW_TEST_COMMAND: python {package}/test_annoy.py
+
+      - name: Upload the wheels
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: annoy-wheels-${{ runner.os }}
+          path: wheelhouse/*.whl
+          if-no-files-found: error

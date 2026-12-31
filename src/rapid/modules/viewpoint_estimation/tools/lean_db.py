@@ -1,21 +1,25 @@
-import pandas as pd
-import shutil
-from pathlib import Path
-from collections import defaultdict
 import re
+import shutil
+import sys
+from collections import defaultdict
+from pathlib import Path
+
 import numpy as np
-import sys; sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import pandas as pd
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ..inference.directory_inference import predict_image_directory
 from ..inference.load_config import load_config
+
 
 def build_lean_db(db_source_path, csv_path, dest_path, min_per_bin=10):
 
     df = pd.read_csv(csv_path)
-    df = df.dropna(subset=['angle', 'filename'])
-    
+    df = df.dropna(subset=["angle", "filename"])
+
     db_source_path = Path(db_source_path)
     dest_path = Path(dest_path)
-    
+
     if dest_path.exists():
         shutil.rmtree(dest_path)
     dest_path.mkdir(parents=True, exist_ok=True)
@@ -27,26 +31,26 @@ def build_lean_db(db_source_path, csv_path, dest_path, min_per_bin=10):
             return None
 
     def get_id(fname):
-        match = re.match(r'([a-zA-Z0-9]+)_', str(fname))
+        match = re.match(r"([a-zA-Z0-9]+)_", str(fname))
         return match.group(1).lower() if match else None
 
-    df['zebra_id'] = df['filename'].apply(get_id)
-    df['vp_bin'] = df['angle'].apply(get_bin)
-    df = df.dropna(subset=['zebra_id', 'vp_bin'])
+    df["zebra_id"] = df["filename"].apply(get_id)
+    df["vp_bin"] = df["angle"].apply(get_bin)
+    df = df.dropna(subset=["zebra_id", "vp_bin"])
 
     organizer = defaultdict(lambda: defaultdict(list))
     for _, row in df.iterrows():
-        organizer[row['zebra_id']][int(row['vp_bin'])].append(row['filename'])
+        organizer[row["zebra_id"]][int(row["vp_bin"])].append(row["filename"])
 
     total_copied = 0
 
     for _, bins in organizer.items():
         selected_files = []
-        
+
         for b in sorted(bins.keys()):
             images = bins[b]
             num_available = len(images)
-            
+
             if num_available <= min_per_bin:
                 # take everything if we have less than the target
                 selected_files.extend(images)
@@ -63,13 +67,14 @@ def build_lean_db(db_source_path, csv_path, dest_path, min_per_bin=10):
 
     print(f"Success! Created {total_copied} images.")
 
-if __name__ == "__main__": 
-    SOURCE_DB = Path(".../data/demo/example_database")  
-    
+
+if __name__ == "__main__":
+    SOURCE_DB = Path(".../data/demo/rapid_demo/database")
+
     CSV_PATH = None
-    
+
     DEST_ROOT = Path(".../data/demo/")
-    
+
     DEST_DB = DEST_ROOT / "lean_db"
 
     if CSV_PATH is None:
@@ -82,8 +87,4 @@ if __name__ == "__main__":
     elif not CSV_PATH.exists():
         print(f"ERROR: Viewpoint CSV not found at {CSV_PATH}")
     else:
-        build_lean_db(
-            db_source_path=SOURCE_DB,
-            csv_path=CSV_PATH,
-            dest_path=DEST_DB
-        )
+        build_lean_db(db_source_path=SOURCE_DB, csv_path=CSV_PATH, dest_path=DEST_DB)

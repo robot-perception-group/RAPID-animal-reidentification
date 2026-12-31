@@ -1,11 +1,11 @@
 mode: uav        # sideview | uav
 
 
-data_path: .../data/demo/example_database/z1_left_img-0000001.jpg # directory or image
+data_path: .../data/demo/rapid_demo/database/zebra10_left_img2.jpg # directory or image
 
 
 device: cuda #  cpu | cuda
-feature_type: stance     
+feature_type: stance
 hidden_dims: [256, 256, 256, 256]
 yolo_conf: 0.25
 min_keypoints: 6
@@ -21,10 +21,3 @@ models:
     keypoint_weights: models/keypoint_models/cropped_sideview.pt
   uav:
     keypoint_weights: models/keypoint_models/cropped_uav.pt
-
-
-
-
-
-
-

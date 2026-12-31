@@ -1,3 +1,7 @@
+# Run once after cloning:  pre-commit install
+# Check the whole repo:     pre-commit run --all-files
+# CI runs the same hooks (see .github/workflows/lint.yml), so a commit that passes
+# locally also passes there.
 fail_fast: true
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
@@ -6,14 +10,37 @@ repos:
       # Files end with newline and no trailing spaces
       - id: end-of-file-fixer
       - id: trailing-whitespace
+      # No LF and CRLF mixed inside one file (.gitattributes decides which one)
+      - id: mixed-line-ending
+      # YAML files (configs, workflows) must parse
+      - id: check-yaml
+      # No leftover <<<<<<< / >>>>>>> markers from a merge
+      - id: check-merge-conflict
+      # Block accidentally committed large files (images, outputs, models).
+      # Demo data and the viewpoint model weights are intentionally in the repo.
+      - id: check-added-large-files
+        args: [--maxkb=1000]
+        exclude: ^(data/|src/rapid/modules/viewpoint_estimation/models/)
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.14.5  # Use the latest stable release
+    # Keep in sync with the ruff version in the dev dependency group (pyproject.toml)
+    rev: v0.17.6
     hooks:
       # Run Ruff linter with auto-fix
       - id: ruff-check
         args: [--fix, --exit-non-zero-on-fix]
         types_or: [python, pyi]  # only run on Python files
-      # Run Ruff formatter (optional, can run after fix)
+      # Run Ruff formatter
       - id: ruff-format
         types_or: [python, pyi]
+
+  - repo: local
+    hooks:
+      # Comments, docstrings and messages describe the code as it is: no
+      # TODO/FIXME/XXX markers
+      - id: no-todo-markers
+        name: no TODO markers in src/ and tests/
+        language: pygrep
+        entry: '\b(TODO|FIXME|XXX)\b'
+        files: ^(src|tests)/
+        types: [text]

@@ -1,0 +1,10 @@
+# Commits that only reformat code (no behaviour change). `git blame` skips them
+# and shows the commit that last changed the content of a line instead.
+#
+# GitHub uses this file automatically. Locally, enable it once per clone:
+#   git config blame.ignoreRevsFile .git-blame-ignore-revs
+#
+# Add the full hash of every future pure-formatting commit below.
+
+# style: apply ruff autofix and formatting
+41bd47d5b51d1e2cadebfc125a52e04f735ac4c1

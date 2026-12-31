@@ -1,0 +1,68 @@
+# User manual: the Markdown pages in docs/, built into the GitHub Pages site by
+# .github/workflows/docs.yml. Local preview: uv run --group docs zensical serve
+[project]
+site_name = "RAPID user manual"
+site_description = "RAPID: Real-time Animal Pattern re-Identification on edge Devices"
+site_url = "https://robot-perception-group.github.io/RAPID-animal-reidentification/"
+repo_url = "https://github.com/robot-perception-group/RAPID-animal-reidentification"
+repo_name = "RAPID-animal-reidentification"
+
+# A broken link, a missing anchor or an unknown setting fails the build.
+strict = true
+
+nav = [
+  { "Home" = "index.md" },
+  { "Getting started" = [
+    { "Install" = "install.md" },
+    { "Quick start: the demo" = "quick-start.md" },
+  ] },
+  { "User guide" = [
+    { "Prepare your data" = "prepare-data.md" },
+    { "Run RAPID and read the results" = "run-and-results.md" },
+    { "Review the predictions" = "review.md" },
+    { "Check the database" = "check-database.md" },
+    { "Best practices and common mistakes" = "best-practices.md" },
+  ] },
+  { "About RAPID" = [
+    { "Capabilities and performance" = "performance.md" },
+    { "How it works" = "how-it-works.md" },
+    { "Related tools" = "related-tools.md" },
+    { "Contribute, contact and cite" = "contribute.md" },
+  ] },
+]
+
+[project.theme]
+language = "en"
+features = [
+  "content.code.copy",
+  "navigation.footer",
+  "navigation.sections",
+  "navigation.top",
+  "search.highlight",
+]
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: light)"
+scheme = "default"
+toggle.icon = "lucide/sun"
+toggle.name = "Switch to dark mode"
+
+[[project.theme.palette]]
+media = "(prefers-color-scheme: dark)"
+scheme = "slate"
+toggle.icon = "lucide/moon"
+toggle.name = "Switch to light mode"
+
+# Search is built in. glightbox: click an image to see it full size and zoom in.
+[project.plugins.glightbox]
+
+[project.markdown_extensions]
+admonition = {}
+attr_list = {}
+md_in_html = {}
+toc.permalink = true
+pymdownx.details = {}
+pymdownx.superfences.custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]
+pymdownx.tabbed.alternate_style = true

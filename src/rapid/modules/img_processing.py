@@ -5,53 +5,62 @@ Functions for general image processing, including loading, resizing, converting 
 grayscale, and normalizing images.
 """
 
+import os
+
 import cv2
 import numpy as np
 
+# Width (px) every image is resized to before SIFT. Keypoint positions are in
+# this frame; the database bundle records it (bundle.py).
+PREPROC_WIDTH = 224
 
-def load_img(img_path: str, show: bool = False) -> np.ndarray:
+
+class UnreadableImageError(ValueError):
+    """The file exists but OpenCV cannot decode it (corrupt or unsupported
+    format). The pipelines catch this, skip the image and carry on."""
+
+
+def load_img(img_path: str) -> np.ndarray:
     """
     Loads an image from the specified file path.
 
+    The file is read by numpy and decoded by OpenCV, because ``cv2.imread``
+    cannot open a path with non-ASCII characters on Windows. The result is the
+    same as ``cv2.imread``'s, including the turn by the EXIF orientation.
+
     Args:
     - img_path (str): Path to the image file.
-    - show (bool): If True, the image will be displayed in a window.
 
     Returns:
     - img (numpy.ndarray): Loaded image.
     """
-    img = cv2.imread(img_path)
-    if img is None:
+    if not os.path.isfile(img_path):
         raise FileNotFoundError(f"Image file not found at {img_path}")
-    if show:
-        cv2.imshow("Loaded Image", img)
-        cv2.waitKey(0)
-        cv2.destroyAllWindows()
+    data = np.fromfile(img_path, dtype=np.uint8)
+    # OpenCV raises on an empty buffer instead of returning None
+    img = cv2.imdecode(data, cv2.IMREAD_COLOR) if data.size else None
+    if img is None:
+        raise UnreadableImageError(
+            f"cannot read image {img_path} (corrupt or unsupported format)"
+        )
     return img
 
 
-def grayscale(cv2_img: np.ndarray, show: bool = False) -> np.ndarray:
+def grayscale(cv2_img: np.ndarray) -> np.ndarray:
     """
     Converts a color image to grayscale using efficient in-place conversion.
 
     Args:
     - cv2_img (np.ndarray): Input image in BGR format.
-    - show (bool): If True, the grayscale image will be displayed.
 
     Returns:
     - np.ndarray: Grayscale image.
     """
     gray = cv2.cvtColor(cv2_img, cv2.COLOR_BGR2GRAY)
-    if show:
-        cv2.imshow("Grayscale Image", gray)
-        cv2.waitKey(0)
-        cv2.destroyAllWindows()
     return gray
 
 
-def resize_fix_ar(
-    cv2_img: np.ndarray, desired_width: int, show: bool = False
-) -> np.ndarray:
+def resize_fix_ar(cv2_img: np.ndarray, desired_width: int) -> np.ndarray:
     """
     Resizes an image while maintaining the aspect ratio, with dynamic interpolation
     method selection based on scaling direction.
@@ -59,7 +68,6 @@ def resize_fix_ar(
     Args:
     - cv2_img (np.ndarray): Input image to be resized.
     - desired_width (int): Desired width of the output image.
-    - show (bool): If True, the resized image will be displayed.
 
     Returns:
     - np.ndarray: Resized image.
@@ -80,30 +88,20 @@ def resize_fix_ar(
         cv2_img, (desired_width, new_height), interpolation=interpolation_method
     )
 
-    if show:
-        cv2.imshow("Resized Image", resized)
-        cv2.waitKey(0)
-        cv2.destroyAllWindows()
-
     return resized
 
 
-def normalize(cv2_img: np.ndarray, show: bool = False) -> np.ndarray:
+def normalize(cv2_img: np.ndarray) -> np.ndarray:
     """
     Normalizes an image in-place to the given range [0, 255].
 
     Args:
     - cv2_img (np.ndarray): Input image to be normalized.
-    - show (bool): If True, the normalized image will be displayed.
 
     Returns:
     - np.ndarray: Normalized image.
     """
     cv2.normalize(cv2_img, cv2_img, alpha=0, beta=255, norm_type=cv2.NORM_MINMAX)
-    if show:
-        cv2.imshow("Normalized Image", cv2_img)
-        cv2.waitKey(0)
-        cv2.destroyAllWindows()
     return cv2_img
 
 
@@ -118,8 +116,19 @@ def preproc(bobox_path: str) -> np.ndarray:
     Returns:
     - np.ndarray: Processed image.
     """
-    raw_bobox = load_img(bobox_path, show=False)
-    bobox = resize_fix_ar(raw_bobox, 224, show=False)
-    bobox = grayscale(bobox, show=False)
-    bobox = normalize(bobox, show=False)
+    raw_bobox = load_img(bobox_path)
+    bobox = resize_fix_ar(raw_bobox, PREPROC_WIDTH)
+    bobox = grayscale(bobox)
+    bobox = normalize(bobox)
     return bobox
+
+
+def load_color(img_path: str) -> np.ndarray:
+    """
+    An image for the screen: in colour (BGR), at the size of the preprocessed
+    image, so the keypoints of ``preproc`` are in its coordinates. It is not
+    normalized: the colours stay those of the file.
+
+    Raises FileNotFoundError and UnreadableImageError as ``load_img``.
+    """
+    return resize_fix_ar(load_img(img_path), PREPROC_WIDTH)

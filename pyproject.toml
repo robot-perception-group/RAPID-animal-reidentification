@@ -1,14 +1,15 @@
 [project]
 name = "rapid"
-version = "0.2.0"
+version = "3.0.0"
 description = "RAPID: Real-time Animal Pattern re-Identification on edge Devices"
 authors = [
     { name = "András Zábó", email = "andras.zabo.work@gmail.com" },
-    { name = "Máté Nagy" },
-    { name = "Aamir Ahmad" }
+    { name = "Máté Nagy", email = "nagymate@hal.elte.hu" },
+    { name = "Aamir Ahmad", email = "aamir.ahmad@ifr.uni-stuttgart.de" }
 ]
 maintainers = [
-    { name = "András Zábó", email = "andras.zabo.work@gmail.com" }
+    { name = "András Zábó", email = "andras.zabo.work@gmail.com" },
+    { name = "Aamir Ahmad", email = "aamir.ahmad@ifr.uni-stuttgart.de" }
 ]
 readme = "README.md"
 requires-python = ">=3.10"
@@ -23,23 +24,108 @@ dependencies = [
     "tqdm~=4.67.1",
     "annoy~=1.17.3",
     "pandas~=2.2.3",
-    "opencv-python~=4.10.0.84",
+    # Headless: no window functions (cv2.imshow) and no Qt of its own, which
+    # the code does not use. Never install opencv-python next to it: both
+    # unpack into the same cv2 folder.
+    "opencv-python-headless~=4.10.0.84",
     "numpy~=2.2.3",
-    "pillow~=11.1.0",
     "matplotlib~=3.10.0",
     "statsmodels~=0.14.4",
-    "scipy~=1.15.2",
-    "psutil~=7.0.0",
-    "pynvml~=12.0.0",
     "openpyxl~=3.1.5",
-    "seaborn~=0.13.2",
     "pyyaml~=6.0.3"
+]
+
+# Optional installs, e.g. `pip install "rapid[gui]"`. The core works without
+# them (e.g. on an edge device). The install scripts install gui.
+[project.optional-dependencies]
+# The start screen and the review screen. PySide6-Essentials, not PySide6: the
+# full package adds the Qt add-ons (web engine, PDF, ...), which the screens do
+# not use.
+gui = [
+    "PySide6-Essentials~=6.9.0",
+]
+# Viewpoint estimation (viewpoint_enabled). ultralytics-opencv-headless, not
+# ultralytics: the same package, but it needs opencv-python-headless as the
+# core does, so only one OpenCV is installed.
+viewpoint = [
+    "torch>=1.8.0",
+    "ultralytics-opencv-headless>=8.4.0",
 ]
 
 [project.scripts]
 RAPID = "rapid.RAPID:main"
-FalseTagFinder = "rapid.FalseTagFinder:main"
-Rename = "rapid.tools.rename_imgs:main"
+RAPID-GUI = "rapid.gui.start_app:main"
+
+# -----------------------------------------------------------------------------
+# Development-only dependencies (PEP 735 dependency groups).
+# These are NOT installed for normal users (`pip install .`);
+# developers install
+# them with `uv pip install --group dev` (or `pip install --group dev`, pip>=25.1).
+# -----------------------------------------------------------------------------
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pre-commit>=4.0",
+    # Exact pin: must match the ruff-pre-commit rev in .pre-commit-config.yaml,
+    # so the editor, the git hook and CI all report the same findings.
+    "ruff==0.17.6",
+]
+docs = [
+    "zensical>=0.0.67",
+]
+
+# -----------------------------------------------------------------------------
+# annoy wheels. PyPI has only the sdist of annoy 1.17.3 (and one macOS wheel),
+# so an install would compile it, which needs a C++ compiler. uv takes annoy
+# from the wheels of the public release annoy-1.17.3 instead (built by
+# .github/workflows/annoy-wheels.yml; each x86_64 wheel holds an AVX2 and a
+# portable build, picked on import). A system that matches no marker (macOS,
+# other processors, other Python versions) gets PyPI's sdist. Read by uv only,
+# not by pip.
+# -----------------------------------------------------------------------------
+[tool.uv.sources]
+annoy = [
+    { url = "https://github.com/robot-perception-group/RAPID-animal-reidentification/releases/download/annoy-1.17.3/annoy-1.17.3+rapid1-cp310-cp310-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", marker = "sys_platform == 'linux' and platform_machine == 'x86_64' and python_version == '3.10'" },
+    { url = "https://github.com/robot-perception-group/RAPID-animal-reidentification/releases/download/annoy-1.17.3/annoy-1.17.3+rapid1-cp310-cp310-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", marker = "sys_platform == 'linux' and platform_machine == 'aarch64' and python_version == '3.10'" },
+    { url = "https://github.com/robot-perception-group/RAPID-animal-reidentification/releases/download/annoy-1.17.3/annoy-1.17.3+rapid1-cp310-cp310-win_amd64.whl", marker = "sys_platform == 'win32' and platform_machine == 'AMD64' and python_version == '3.10'" },
+    { url = "https://github.com/robot-perception-group/RAPID-animal-reidentification/releases/download/annoy-1.17.3/annoy-1.17.3+rapid1-cp311-cp311-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", marker = "sys_platform == 'linux' and platform_machine == 'x86_64' and python_version == '3.11'" },
+    { url = "https://github.com/robot-perception-group/RAPID-animal-reidentification/releases/download/annoy-1.17.3/annoy-1.17.3+rapid1-cp311-cp311-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", marker = "sys_platform == 'linux' and platform_machine == 'aarch64' and python_version == '3.11'" },
+    { url = "https://github.com/robot-perception-group/RAPID-animal-reidentification/releases/download/annoy-1.17.3/annoy-1.17.3+rapid1-cp311-cp311-win_amd64.whl", marker = "sys_platform == 'win32' and platform_machine == 'AMD64' and python_version == '3.11'" },
+    { url = "https://github.com/robot-perception-group/RAPID-animal-reidentification/releases/download/annoy-1.17.3/annoy-1.17.3+rapid1-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", marker = "sys_platform == 'linux' and platform_machine == 'x86_64' and python_version == '3.12'" },
+    { url = "https://github.com/robot-perception-group/RAPID-animal-reidentification/releases/download/annoy-1.17.3/annoy-1.17.3+rapid1-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", marker = "sys_platform == 'linux' and platform_machine == 'aarch64' and python_version == '3.12'" },
+    { url = "https://github.com/robot-perception-group/RAPID-animal-reidentification/releases/download/annoy-1.17.3/annoy-1.17.3+rapid1-cp312-cp312-win_amd64.whl", marker = "sys_platform == 'win32' and platform_machine == 'AMD64' and python_version == '3.12'" },
+    { url = "https://github.com/robot-perception-group/RAPID-animal-reidentification/releases/download/annoy-1.17.3/annoy-1.17.3+rapid1-cp313-cp313-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl", marker = "sys_platform == 'linux' and platform_machine == 'x86_64' and python_version == '3.13'" },
+    { url = "https://github.com/robot-perception-group/RAPID-animal-reidentification/releases/download/annoy-1.17.3/annoy-1.17.3+rapid1-cp313-cp313-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl", marker = "sys_platform == 'linux' and platform_machine == 'aarch64' and python_version == '3.13'" },
+    { url = "https://github.com/robot-perception-group/RAPID-animal-reidentification/releases/download/annoy-1.17.3/annoy-1.17.3+rapid1-cp313-cp313-win_amd64.whl", marker = "sys_platform == 'win32' and platform_machine == 'AMD64' and python_version == '3.13'" },
+]
+
+# -----------------------------------------------------------------------------
+# pytest configuration
+#
+# Test levels (see tests/README.md for the full explanation):
+#   unit        - one function, tiny synthetic inputs, milliseconds
+#   integration - several modules together on a small real demo subset, seconds
+#   e2e         - the whole RAPID / FalseTagFinder program on the full demo, minutes
+#
+# `pytest` alone runs unit + integration (the "-m" filter in addopts below).
+# Run e2e explicitly with `pytest -m e2e`, or everything with
+# `pytest -m "unit or integration or e2e"` (a later -m overrides the default).
+# -----------------------------------------------------------------------------
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = [
+    "-m", "not e2e",   # skip the slow end-to-end tests by default
+    "-ra",             # print a short summary of skipped / xfailed tests at the end
+    "--strict-markers" # typos in marker names become errors instead of silent no-ops
+]
+markers = [
+    "unit: fast test of a single function with synthetic inputs",
+    "integration: several modules together on a small real-image subset",
+    "e2e: full RAPID / FalseTagFinder run on the full demo data (slow)",
+]
+# Treat an xfail test that unexpectedly PASSES as a failure. This is how a fixed
+# bug announces itself: remove the xfail marker once the fix is in.
+xfail_strict = true
 
 [tool.setuptools]
 packages = ["modules"]
@@ -54,6 +140,8 @@ lint.select = [
     "E", # pycodestyle errors (PEP8)
     "F", # pyflakes
     "W", # pycodestyle warnings
+    "I", # isort: consistent import order
+    "B", # flake8-bugbear: likely bugs (mutable defaults, loop-variable capture, ...)
 ]
 
 exclude = [

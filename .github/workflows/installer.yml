@@ -1,0 +1,101 @@
+# Installer: runs the real install scripts (scripts/install_on_windows.bat and
+# scripts/install_on_linux.sh) on a clean runner, as a user would.
+# The scripts download uv and Python themselves, so no setup-uv here.
+#
+# Actions are pinned to full commit hashes (tag in the comment), like in lint.yml.
+name: Installer
+
+on:
+  # A pull request into main.
+  pull_request:
+    branches: [main]
+  # "Run workflow" button in the Actions tab.
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # annoy must come as a wheel: a user has no compiler, the runners have one.
+  UV_NO_BUILD_PACKAGE: annoy
+  QT_QPA_PLATFORM: offscreen
+
+jobs:
+  install:
+    name: install script (${{ matrix.os }}, ${{ matrix.install }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # normal: RAPID with its screens; core: without them (install_on_windows core).
+        include:
+          - { os: ubuntu-latest, install: normal }
+          - { os: windows-latest, install: normal }
+          - { os: windows-latest, install: core }
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run install_on_windows.bat
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: scripts\install_on_windows.bat ${{ matrix.install == 'core' && 'core' || '' }}
+
+      # The system libraries of Qt, as in tests.yml; a Linux desktop has them.
+      - name: Install the system libraries of Qt
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y \
+            libegl1 libgl1 libxkbcommon0 libfontconfig1 libdbus-1-3
+
+      - name: Run install_on_linux.sh
+        if: runner.os == 'Linux'
+        run: ./scripts/install_on_linux.sh
+
+      # The installed environment has RAPID and its packages, the screens only
+      # in the normal install, and its Python is uv's own (not the runner's).
+      - name: Check the installed environment
+        shell: bash
+        env:
+          INSTALL: ${{ matrix.install }}
+        run: |
+          UV=tools/uv/uv
+          [ "$RUNNER_OS" = Windows ] && UV=tools/uv/uv.exe
+          "$UV" run --no-sync python -c "import sys, annoy, cv2, rapid; print(sys.version); print(sys.executable)"
+          if [ "$INSTALL" = core ]; then
+            "$UV" run --no-sync python -c "import importlib.util; assert importlib.util.find_spec('PySide6') is None, 'PySide6 is installed in the core install'"
+          else
+            "$UV" run --no-sync python -c "import PySide6"
+          fi
+          "$UV" run --no-sync RAPID --help
+
+      # run_GUI_windows.bat opens the start screen (drawn offscreen) and keeps
+      # running: it passes if it is still running after 30 s. Its stdin is an
+      # empty file, so the pause after an error ends at once and the error is
+      # seen as an early exit.
+      - name: Start run_GUI_windows.bat
+        if: runner.os == 'Windows' && matrix.install == 'normal'
+        shell: pwsh
+        run: |
+          New-Item -ItemType File gui_in.txt | Out-Null
+          $p = Start-Process -FilePath cmd.exe -ArgumentList '/c', 'scripts\run_GUI_windows.bat' `
+            -PassThru -NoNewWindow -RedirectStandardInput gui_in.txt `
+            -RedirectStandardOutput gui_out.txt -RedirectStandardError gui_err.txt
+          Start-Sleep -Seconds 30
+          $running = -not $p.HasExited
+          if ($running) { taskkill /PID $p.Id /T /F | Out-Null; $p.WaitForExit() }
+          Get-Content gui_out.txt, gui_err.txt
+          if (-not $running) {
+            Write-Error "run_GUI_windows.bat exited within 30 s (exit code $($p.ExitCode))"
+            exit 1
+          }
+          Write-Output "The start screen was still running after 30 s; stopped."

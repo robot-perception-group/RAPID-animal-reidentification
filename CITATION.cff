@@ -1,0 +1,68 @@
+# How to cite RAPID: GitHub shows it as "Cite this repository".
+# The preferred citation is the paper, the same as the Cite section of the README.
+cff-version: 1.2.0
+message: "If you use RAPID in your work, please cite the paper below."
+type: software
+title: "RAPID: Real-time Animal Pattern re-Identification on edge Devices"
+abstract: >-
+  RAPID re-identifies individual patterned animals from cropped images: for each query image it predicts which
+  animal of a database it shows, with a confidence score. It runs in real time on a CPU and on edge devices, needs no
+  training, and comes with a review screen to check the predictions and a tool to find wrong labels in a database.
+authors:
+  - given-names: András
+    family-names: Zábó
+    orcid: "https://orcid.org/0009-0000-4054-8554"
+  - given-names: Robinson
+    family-names: Chaquinga
+    orcid: "https://orcid.org/0009-0008-8837-8484"
+  - given-names: Jaime
+    family-names: Palacios Pérez
+    orcid: "https://orcid.org/0000-0002-2787-6964"
+  - given-names: Daniel
+    family-names: Rubenstein
+    orcid: "https://orcid.org/0000-0001-9049-5219"
+  - given-names: Máté
+    family-names: Nagy
+    orcid: "https://orcid.org/0000-0001-8817-087X"
+  - given-names: Aamir
+    family-names: Ahmad
+    orcid: "https://orcid.org/0000-0002-0727-3031"
+repository-code: "https://github.com/robot-perception-group/RAPID-animal-reidentification"
+url: "https://robot-perception-group.github.io/RAPID-animal-reidentification/"
+version: 3.0.0
+date-released: "2026-12-31"
+license: GPL-3.0-only
+keywords:
+  - re-identification
+  - patterned animals
+  - edge devices
+  - wildlife monitoring
+preferred-citation:
+  type: article
+  title: "RAPID: Real-time animal pattern re-identification on edge devices, an open-source tool for field deployment"
+  authors:
+    - given-names: András
+      family-names: Zábó
+      orcid: "https://orcid.org/0009-0000-4054-8554"
+    - given-names: Robinson
+      family-names: Chaquinga
+      orcid: "https://orcid.org/0009-0008-8837-8484"
+    - given-names: Jaime
+      family-names: Palacios Pérez
+      orcid: "https://orcid.org/0000-0002-2787-6964"
+    - given-names: Daniel
+      family-names: Rubenstein
+      orcid: "https://orcid.org/0000-0001-9049-5219"
+    - given-names: Máté
+      family-names: Nagy
+      orcid: "https://orcid.org/0000-0001-8817-087X"
+    - given-names: Aamir
+      family-names: Ahmad
+      orcid: "https://orcid.org/0000-0002-0727-3031"
+  journal: "Methods in Ecology and Evolution"
+  volume: 17
+  issue: 8
+  start: 2379
+  end: 2394
+  year: 2026
+  doi: "10.1111/2041-210x.70332"

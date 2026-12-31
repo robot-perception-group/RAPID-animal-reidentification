@@ -1,0 +1,6 @@
+image_id,error,table_identity,true_identity
+zebra5_left_img5.jpg,wrong label,zebra8,zebra5
+zebra3_left_img5.jpg,wrong label,zebra9,zebra3
+zebra10_left_img2.jpg,animal split under two IDs,zebra13,zebra10
+zebra10_left_img4.jpg,animal split under two IDs,zebra13,zebra10
+zebra10_left_img6.jpg,animal split under two IDs,zebra13,zebra10
